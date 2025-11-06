@@ -18,17 +18,19 @@ wire [31:0] pc_branch = pc + immB;
 wire [31:0] pc_jump   = pc + immJ;
 wire [31:0] pc_next   = (isB && takebranch) ? pc_branch : (isJ) ? pc_jump : pc + 4;
 
-reg isR, isI, isB, isJ, isS, isL;
+reg isR, isI, isB, isJ, isS, isL, isU;
 reg takebranch;
 reg [31:0] ULAresult;
 
 
-wire WriteBackEN = (state == EXECUTE & (isR || isJ || isI)) | (state == WAIT_DATA);
-wire [31:0] WriteBackData = (isR | isI) ? ULAresult : isJ ? pc + 4 : readdata;
+wire WriteBackEN = (state == EXECUTE & (isR || isJ || isI || isU || isL)) | (state == WAIT_DATA);
+wire [31:0] WriteBackData = (isR | isI | isU) ? ULAresult : isJ ? pc + 4 : readata_f;
+reg [31:0] readata_f;
 reg [31:0] Registers [0:31];
 reg [31:0] Instruction_reg;
 reg [31:0] AValue;
 reg [31:0] BValue;
+reg [31:0] BValue_f;
 reg [31:0] ULAout;
 
 wire [6:0] opcode = Instruction_reg[6:0];
@@ -43,7 +45,7 @@ wire [31:0] immS = {{20{Instruction_reg[31]}}, Instruction_reg[31:25], Instructi
 wire [31:0] immB = {{20{Instruction_reg[31]}}, Instruction_reg[7], Instruction_reg[30:25], Instruction_reg[11:8], 1'b0};
 wire [31:0] immU = {Instruction_reg[31:12], 12'b0};
 wire [31:0] immJ = {{11{Instruction_reg[31]}}, Instruction_reg[31], Instruction_reg[19:12], Instruction_reg[20], Instruction_reg[30:21], 1'b0};
-
+wire [31:0] Uimm = {Instruction_reg[31], Instruction_reg[30:12], {12{1'b0}}};
 
 always @(*) begin
 
@@ -54,6 +56,7 @@ always @(*) begin
     isJ = 0;
     isS = 0;
     isL = 0;
+    isU = 0;
     takebranch  = 0;
 
     case(opcode) 
@@ -63,6 +66,7 @@ always @(*) begin
     7'b1100011: isB = 1;
     7'b1101111: isJ = 1;
     7'b0000011: isL = 1;
+    7'b0110111: isU = 1;
     endcase
 
     case(f3) 
@@ -108,10 +112,28 @@ always @(*) begin
 
     else if (isL) begin
         ULAresult = AValue + immI;
+
+        case(f3)
+        3'b000: readata_f = {{24{readdata[7]}}, readdata[7:0]};
+        3'b001: readata_f = {{16{readata[15]}}, readata[15:0]};
+        3'b010: readata_f = readdata;
+        3'b100: readata_f = {24'b0, readdata[7:0]};
+        3'b101: readata_f = {16'b0, readdata[15:0]};        
+        endcase
     end
 
     else if (isS) begin
         ULAresult = AValue + immS;
+
+        case(f3)
+        3'b000: BValue_f = {24'b0, BValue[7:0]};    
+        3'b000: BValue_f = {16'b0, BValue[15:0]};            
+        3'b000: BValue_f = BValue;            
+        endcase
+    end
+
+    else if (isU) begin
+        ULAresult = ImmU;
     end
 
 end
